@@ -4,7 +4,7 @@ import Papa from "papaparse";
 export function download(balancedPostings: BalancedPosting[]) {
   const rows = balancedPostings.map((balancedPosting) => {
     return {
-      Date: balancedPosting.from.date.toISOString(),
+      Date: balancedPosting.from.date.format("YYYY-MM-DD"),
       Payee: balancedPosting.from.payee,
       FromAccount: balancedPosting.from.account,
       FromQuantity: balancedPosting.from.quantity,

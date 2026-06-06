@@ -816,7 +816,13 @@ export async function ajax(
         value
       )
     ) {
-      return dayjs(value);
+      // hledger has date precision only; the backend serialises each date as
+      // midnight in the journal timezone (with offset). Parsing the full
+      // instant via dayjs(value) would re-interpret it in the browser's zone
+      // and roll the calendar day back/forward for users in a different zone
+      // (#378). Parse only the calendar-day portion, which dayjs reads as
+      // local midnight, so the displayed day always matches the journal.
+      return dayjs(value.slice(0, 10));
     }
     return value;
   });
