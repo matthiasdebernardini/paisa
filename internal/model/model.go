@@ -78,9 +78,13 @@ func SyncCommodities(db *gorm.DB) error {
 		log.Info("Fetching commodity ", name)
 		code := commodity.Price.Code
 		var prices []*price.Price
-		var err error
 
-		provider := scraper.GetProviderByCode(commodity.Price.Provider)
+		provider, err := scraper.GetProviderByCode(commodity.Price.Provider)
+		if err != nil {
+			log.Error(err)
+			errors = append(errors, fmt.Errorf("Failed to fetch price for %s: %w", name, err))
+			continue
+		}
 		prices, err = provider.GetPrices(code, name)
 
 		if err != nil {

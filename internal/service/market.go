@@ -74,19 +74,19 @@ func ClearPriceCache() {
 func GetUnitPrice(db *gorm.DB, commodity string, date time.Time) price.Price {
 	pcache.Do(func() { loadPriceCache(db) })
 
-	pt := pcache.pricesTree[commodity]
-	if pt == nil {
-		log.Fatal("Price not found ", commodity)
+	if pt := pcache.pricesTree[commodity]; pt != nil {
+		pc := utils.BTreeDescendFirstLessOrEqual(pt, price.Price{Date: date})
+		if !pc.Value.Equal(decimal.Zero) {
+			return pc
+		}
 	}
 
-	pc := utils.BTreeDescendFirstLessOrEqual(pt, price.Price{Date: date})
-	if !pc.Value.Equal(decimal.Zero) {
-		return pc
-	}
-
-	pt = pcache.postingPricesTree[commodity]
+	pt := pcache.postingPricesTree[commodity]
 	if pt == nil {
-		log.Fatal("Price not found ", commodity)
+		// No price for this commodity: degrade to a zero price rather than
+		// crashing the whole server. Callers fall back when Value == 0.
+		log.Warn("Price not found ", commodity)
+		return price.Price{}
 	}
 	return utils.BTreeDescendFirstLessOrEqual(pt, price.Price{Date: date})
 
@@ -95,24 +95,22 @@ func GetUnitPrice(db *gorm.DB, commodity string, date time.Time) price.Price {
 func GetAllPrices(db *gorm.DB, commodity string) []price.Price {
 	pcache.Do(func() { loadPriceCache(db) })
 
-	pt := pcache.postingPricesTree[commodity]
-	if pt == nil {
-		log.Fatal("Price not found ", commodity)
-	}
-
 	pmap := make(map[string]price.Price)
 
-	for _, price := range utils.BTreeToSlice[price.Price](pt) {
-		pmap[price.Date.String()] = price
+	if pt := pcache.postingPricesTree[commodity]; pt != nil {
+		for _, price := range utils.BTreeToSlice[price.Price](pt) {
+			pmap[price.Date.String()] = price
+		}
 	}
 
-	pt = pcache.pricesTree[commodity]
-	if pt == nil {
-		log.Fatal("Price not found ", commodity)
+	if pt := pcache.pricesTree[commodity]; pt != nil {
+		for _, price := range utils.BTreeToSlice[price.Price](pt) {
+			pmap[price.Date.String()] = price
+		}
 	}
 
-	for _, price := range utils.BTreeToSlice[price.Price](pt) {
-		pmap[price.Date.String()] = price
+	if len(pmap) == 0 {
+		log.Warn("Price not found ", commodity)
 	}
 
 	prices := []price.Price{}
