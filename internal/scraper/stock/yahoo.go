@@ -45,6 +45,8 @@ type UserAgent struct {
 
 var agent UserAgent
 
+var httpClient = &http.Client{Timeout: 30 * time.Second}
+
 func selectAgent() {
 	agent.name = UserAgents[rand.Intn(len(UserAgents))]
 }
@@ -90,8 +92,17 @@ func GetHistory(ticker string, commodityName string) ([]*price.Price, error) {
 		return nil, err
 	}
 
+	if len(response.Chart.Result) == 0 {
+		return nil, fmt.Errorf("yahoo: no chart data returned for %s", ticker)
+	}
+
 	var prices []*price.Price
 	result := response.Chart.Result[0]
+	if len(result.Indicators.Quote) == 0 {
+		return nil, fmt.Errorf("yahoo: no quote data returned for %s", ticker)
+	}
+	closes := result.Indicators.Quote[0].Close
+
 	needExchangePrice := false
 	var exchangePrice *btree.BTree
 
@@ -102,20 +113,41 @@ func GetHistory(ticker string, commodityName string) ([]*price.Price, error) {
 			return nil, err
 		}
 
+		if len(exchangeResponse.Chart.Result) == 0 || len(exchangeResponse.Chart.Result[0].Indicators.Quote) == 0 {
+			return nil, fmt.Errorf("yahoo: no exchange rate data for %s%s=X", result.Meta.Currency, config.DefaultCurrency())
+		}
 		exchangeResult := exchangeResponse.Chart.Result[0]
+		exchangeCloses := exchangeResult.Indicators.Quote[0].Close
 
 		exchangePrice = btree.New(2)
 		for i, t := range exchangeResult.Timestamp {
-			exchangePrice.ReplaceOrInsert(ExchangePrice{Timestamp: t, Close: exchangeResult.Indicators.Quote[0].Close[i]})
+			if i >= len(exchangeCloses) {
+				break
+			}
+			exchangePrice.ReplaceOrInsert(ExchangePrice{Timestamp: t, Close: exchangeCloses[i]})
 		}
 	}
 
 	for i, timestamp := range result.Timestamp {
+		if i >= len(closes) {
+			break
+		}
 		date := time.Unix(timestamp, 0)
-		value := result.Indicators.Quote[0].Close[i]
+		value := closes[i]
+
+		// Yahoo emits null (decoded as 0) for the current still-open trading
+		// day and for gaps; skip those instead of writing a 0 price (#338, #301).
+		if value == 0 {
+			continue
+		}
 
 		if needExchangePrice {
 			exchangePrice := utils.BTreeDescendFirstLessOrEqual(exchangePrice, ExchangePrice{Timestamp: timestamp})
+			// No FX rate at/before this date (the FX series starts later than
+			// the price series): skip rather than multiplying the price to 0 (#352).
+			if exchangePrice.Close == 0 {
+				continue
+			}
 			value = value * exchangePrice.Close
 		}
 
@@ -136,11 +168,15 @@ func getTicker(ticker string) (*Response, error) {
 	agent.Do(func() { selectAgent() })
 	req.Header.Add("User-Agent", agent.name)
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("yahoo: unexpected status %d for %s", resp.StatusCode, ticker)
+	}
 
 	respBytes, err := io.ReadAll(resp.Body)
 	if err != nil {

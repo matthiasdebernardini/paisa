@@ -136,7 +136,22 @@ function enrich(ts: TransactionSequence) {
   ts.pastSchedules = past;
   ts.futureSchedules = future;
   ts.schedulesByMonth = _.groupBy(ts.schedules, (s) => s.scheduled?.format("YYYY-MM") || "NA");
-  ts.interval = _.first(future).scheduled.diff(_.last(past).scheduled, "day");
+
+  const firstFuture = _.first(future);
+  const lastPast = _.last(past);
+  if (firstFuture?.scheduled && lastPast?.scheduled) {
+    ts.interval = firstFuture.scheduled.diff(lastPast.scheduled, "day");
+  } else if (ts.schedules.length >= 2) {
+    // No past->future boundary pair (stopped series, one-off, or all schedules
+    // on one side of now): derive the cadence from the last two schedules so
+    // intervalText/sorting stay sensible instead of crashing on an undefined
+    // deref (#249). Falls back to the pre-existing interval otherwise.
+    const prev = ts.schedules[ts.schedules.length - 2].scheduled;
+    const curr = ts.schedules[ts.schedules.length - 1].scheduled;
+    if (prev && curr) {
+      ts.interval = curr.diff(prev, "day");
+    }
+  }
   return ts;
 }
 
@@ -204,7 +219,8 @@ export function enrichTrantionSequence(transactionSequences: TransactionSequence
 export function sortTrantionSequence(transactionSequences: TransactionSequence[]) {
   return _.chain(transactionSequences)
     .sortBy((ts) => {
-      return Math.abs(nextUnpaidSchedule(ts).scheduled.diff(now()));
+      const next = nextUnpaidSchedule(ts);
+      return next?.scheduled ? Math.abs(next.scheduled.diff(now())) : Infinity;
     })
     .value();
 }

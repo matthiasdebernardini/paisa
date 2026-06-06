@@ -87,7 +87,10 @@
           <a href={helpUrl("recurring")}>docs</a> page to get started.
         </ZeroState>
         {#each transactionSequencesDelayed as ts}
-          <RecurringCard {ts} schedule={nextUnpaidSchedule(ts)} />
+          {@const schedule = nextUnpaidSchedule(ts)}
+          {#if schedule}
+            <RecurringCard {ts} {schedule} />
+          {/if}
         {/each}
       </div>
     </div>

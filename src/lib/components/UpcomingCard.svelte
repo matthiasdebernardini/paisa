@@ -9,11 +9,12 @@
 
   export let transactionSequece: TransactionSequence;
 
-  let schedule = nextUnpaidSchedule(transactionSequece);
-  let n = schedule.scheduled;
-  const icon = scheduleIcon(schedule);
+  $: schedule = nextUnpaidSchedule(transactionSequece);
+  $: n = schedule?.scheduled;
+  $: icon = schedule ? scheduleIcon(schedule) : null;
 </script>
 
+{#if schedule && n && icon}
 <div class="has-text-centered mb-0 mr-3 max-w-[200px]">
   <div class="is-size-7 truncate">{transactionSequece.key}</div>
   <div class="my-1">
@@ -47,3 +48,4 @@
     </div>
   </div>
 </div>
+{/if}
