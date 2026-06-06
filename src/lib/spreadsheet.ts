@@ -23,11 +23,25 @@ export function parse(file: File): Promise<Result> {
   throw new Error(`Unsupported file type ${extension}`);
 }
 
+// Excel-style bijective base-26 column name: 0->A, 25->Z, 26->AA, 27->AB, ...
+// Replaces the old single-letter String.fromCharCode(65 + j), which produced
+// garbage keys past Z and couldn't address columns beyond 26 (#276).
+export function columnName(index: number): string {
+  let name = "";
+  let n = index + 1;
+  while (n > 0) {
+    const rem = (n - 1) % 26;
+    name = String.fromCharCode(65 + rem) + name;
+    n = Math.floor((n - 1) / 26);
+  }
+  return name;
+}
+
 export function asRows(result: Result): Array<Record<string, any>> {
   return _.map(result.data, (row, i) => {
     return _.chain(row)
       .map((cell, j) => {
-        return [String.fromCharCode(65 + j), cell];
+        return [columnName(j), cell];
       })
       .concat([["index", i as any]])
       .fromPairs()
@@ -35,8 +49,8 @@ export function asRows(result: Result): Array<Record<string, any>> {
   });
 }
 
-const COLUMN_REFS = _.chain(_.range(65, 90))
-  .map((i) => String.fromCharCode(i))
+const COLUMN_REFS = _.chain(_.range(0, 256))
+  .map((i) => columnName(i))
   .map((a) => [a, a])
   .fromPairs()
   .value();

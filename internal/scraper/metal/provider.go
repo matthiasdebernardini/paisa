@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"gorm.io/gorm"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/ananthakumaran/paisa/internal/config"
@@ -85,7 +86,15 @@ func (p *PriceProvider) GetPrices(code string, commodityName string) ([]*price.P
 			return nil, err
 		}
 
-		price := price.Price{Date: date, CommodityType: config.Metal, CommodityID: code, CommodityName: commodityName, Value: data.Close.Div(decimal.NewFromInt(10))}
+		// IBJA quotes gold per 10 grams but silver per kilogram, so silver needs
+		// /1000 to land on a per-gram price; dividing it by 10 like gold made
+		// gold and silver look nearly identical (#353).
+		divisor := decimal.NewFromInt(10)
+		if strings.HasPrefix(code, "silver") {
+			divisor = decimal.NewFromInt(1000)
+		}
+
+		price := price.Price{Date: date, CommodityType: config.Metal, CommodityID: code, CommodityName: commodityName, Value: data.Close.Div(divisor)}
 		prices = append(prices, &price)
 	}
 	return prices, nil

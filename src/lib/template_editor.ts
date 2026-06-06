@@ -36,19 +36,35 @@ function lint(editor: EditorView): Diagnostic[] {
     const compiled = Handlebars.compile(doc.toString(), { noEscape: true });
     editorState.update((current) => _.assign({}, current, { template: compiled }));
   } catch (e) {
+    // Compilation failed: clear the template so the preview doesn't keep
+    // rendering a stale/last-good compile with no indication why an edit had no
+    // effect (#117, #214, #382).
+    editorState.update((current) => _.assign({}, current, { template: null }));
+
     const lines = e.message.split("\n");
     const match = lines[0].match(/Parse error on line (\d+):/);
     if (match != null) {
       const line = doc.line(parseInt(match[1], 10));
       return [
         {
-          message: lines[3],
+          message: lines[3] || lines[0] || e.message,
           severity: "error",
           from: line.from,
           to: line.to
         }
       ];
     }
+
+    // Error without a recognizable line number: surface a whole-document
+    // diagnostic instead of silently returning no diagnostics.
+    return [
+      {
+        message: e.message,
+        severity: "error",
+        from: 0,
+        to: doc.length
+      }
+    ];
   }
   return [];
 }

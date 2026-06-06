@@ -5,6 +5,7 @@ import (
 
 	"github.com/ananthakumaran/paisa/internal/model/price"
 	"github.com/ananthakumaran/paisa/internal/utils"
+	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -109,4 +110,21 @@ func TestParseAmount(t *testing.T) {
 	commodity, amount, _ = parseAmount("100E-8    BTC")
 	assert.Equal(t, "BTC", commodity)
 	assert.Equal(t, 1e-06, amount.InexactFloat64())
+}
+
+func TestHLedgerQuantityDecimal(t *testing.T) {
+	eq := func(want string, q HLedgerQuantity) {
+		assert.True(t, decimal.RequireFromString(want).Equal(q.Decimal()), "want %s got %s", want, q.Decimal())
+	}
+
+	// exact decimal from mantissa/places (the values hledger 1.52 emits)
+	eq("1234.56789012", HLedgerQuantity{Value: 1234.56789012, DecimalMantissa: 123456789012, DecimalPlaces: 8})
+	eq("-5000.50", HLedgerQuantity{Value: -5000.5, DecimalMantissa: -500050, DecimalPlaces: 2})
+	eq("1000", HLedgerQuantity{Value: 1000, DecimalMantissa: 1000, DecimalPlaces: 0})
+
+	// fallback to floatingPoint when the exact fields are absent
+	eq("42.5", HLedgerQuantity{Value: 42.5})
+
+	// genuine zero
+	assert.True(t, HLedgerQuantity{}.Decimal().IsZero())
 }

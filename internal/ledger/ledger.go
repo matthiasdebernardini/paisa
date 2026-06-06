@@ -175,7 +175,18 @@ func (HLedgerCLI) Parse(journalPath string, prices []price.Price) ([]*posting.Po
 		return nil, err
 	}
 
-	timeRange := fmt.Sprintf("%d..%d", utils.Now().Year()-3, utils.Now().Year()+3)
+	// Anchor the forecast window's start to the journal's earliest posting (not
+	// a fixed Now()-3) so periodic/recurring rules that begin more than 3 years
+	// ago are still materialized, and so the same journal yields stable results
+	// over time instead of shifting with the current year (#224, #384). The
+	// forward horizon is widened to +5 years.
+	startYear := utils.Now().Year() - 3
+	for _, p := range postings {
+		if y := p.Date.Year(); y < startYear {
+			startYear = y
+		}
+	}
+	timeRange := fmt.Sprintf("%d..%d", startYear, utils.Now().Year()+5)
 	budgetPostings, err := execHLedgerCommand(journalPath, prices, []string{"--ignore-assertions", "--forecast=" + timeRange, "tag:_generated-transaction"})
 
 	if err != nil {
@@ -715,21 +726,37 @@ func execLedgerCommand(journalPath string, flags []string) ([]*posting.Posting, 
 	return postings, nil
 }
 
+// HLedgerQuantity mirrors hledger's amount quantity. It carries both the lossy
+// floatingPoint field and the exact decimalMantissa/decimalPlaces pair.
+type HLedgerQuantity struct {
+	Value           float64 `json:"floatingPoint"`
+	DecimalMantissa int64   `json:"decimalMantissa"`
+	DecimalPlaces   int32   `json:"decimalPlaces"`
+}
+
+// Decimal returns hledger's exact decimal value (mantissa x 10^-places) rather
+// than the lossy floatingPoint field, so high-precision amounts (8-decimal
+// crypto, large share counts) don't inherit binary-float rounding before the
+// FIFO / gains / XIRR math (#296, #297, #206). Falls back to floatingPoint only
+// if the exact fields are absent (mantissa and places both zero).
+func (q HLedgerQuantity) Decimal() decimal.Decimal {
+	if q.DecimalMantissa != 0 || q.DecimalPlaces != 0 {
+		return decimal.New(q.DecimalMantissa, -q.DecimalPlaces)
+	}
+	return decimal.NewFromFloat(q.Value)
+}
+
 type HLedgerPosting struct {
 	Account string     `json:"paccount"`
 	Comment string     `json:"pcomment"`
 	Tags    [][]string `json:"ptags"`
 	Amount  []struct {
-		Commodity string `json:"acommodity"`
-		Quantity  struct {
-			Value float64 `json:"floatingPoint"`
-		} `json:"aquantity"`
-		Price struct {
+		Commodity string          `json:"acommodity"`
+		Quantity  HLedgerQuantity `json:"aquantity"`
+		Price     struct {
 			Contents struct {
-				Commodity string `json:"acommodity"`
-				Quantity  struct {
-					Value float64 `json:"floatingPoint"`
-				} `json:"aquantity"`
+				Commodity string          `json:"acommodity"`
+				Quantity  HLedgerQuantity `json:"aquantity"`
 			} `json:"contents"`
 			Tag string `json:"tag"`
 		} `json:"aprice"`
@@ -843,22 +870,24 @@ func buildHLedgerPostings(p HLedgerPosting, t HLedgerTransaction, pricesTree map
 	}
 
 	for _, amount := range p.Amount {
-		totalAmount := decimal.NewFromFloat(amount.Quantity.Value)
+		quantity := amount.Quantity.Decimal()
+		totalAmount := quantity
 		totalAmountSet := false
 
 		if amount.Commodity != config.DefaultCurrency() {
-			if amount.Price.Contents.Quantity.Value != 0 {
+			priceContents := amount.Price.Contents.Quantity.Decimal()
+			if !priceContents.IsZero() {
 				var unconvertedTotal decimal.Decimal
 				if amount.Price.Tag == "TotalPrice" {
-					unconvertedTotal = decimal.NewFromFloat(amount.Price.Contents.Quantity.Value)
+					unconvertedTotal = priceContents
 				} else {
-					unconvertedTotal = decimal.NewFromFloat(amount.Price.Contents.Quantity.Value).Mul(decimal.NewFromFloat(amount.Quantity.Value))
+					unconvertedTotal = priceContents.Mul(quantity)
 				}
 
 				if amount.Price.Contents.Commodity != config.DefaultCurrency() {
 					pr := lookupPrice(pricesTree, amount.Commodity, date)
 					if !pr.Equal(decimal.Zero) {
-						totalAmount = decimal.NewFromFloat(amount.Quantity.Value).Mul(pr)
+						totalAmount = quantity.Mul(pr)
 						totalAmountSet = true
 					}
 					if !totalAmountSet {
@@ -873,7 +902,7 @@ func buildHLedgerPostings(p HLedgerPosting, t HLedgerTransaction, pricesTree map
 			} else {
 				pr := lookupPrice(pricesTree, amount.Commodity, date)
 				if !pr.Equal(decimal.Zero) {
-					totalAmount = decimal.NewFromFloat(amount.Quantity.Value).Mul(pr)
+					totalAmount = quantity.Mul(pr)
 				}
 			}
 		}
@@ -883,7 +912,7 @@ func buildHLedgerPostings(p HLedgerPosting, t HLedgerTransaction, pricesTree map
 			Payee:                t.Description,
 			Account:              p.Account,
 			Commodity:            amount.Commodity,
-			Quantity:             decimal.NewFromFloat(amount.Quantity.Value),
+			Quantity:             quantity,
 			Amount:               totalAmount,
 			TransactionID:        strconv.FormatInt(t.ID, 10),
 			Status:               strings.ToLower(t.Status),
