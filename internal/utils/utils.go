@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
@@ -21,6 +22,11 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
+
+// HTTPClient is the shared HTTP client for outbound scraper requests. It sets a
+// timeout so a single hung upstream can't stall the synchronous per-commodity
+// price sync indefinitely.
+var HTTPClient = &http.Client{Timeout: 30 * time.Second}
 
 func BTreeDescendFirstLessOrEqual[I btree.Item](tree *btree.BTree, item I) I {
 	var hit I
@@ -128,7 +134,16 @@ func Now() time.Time {
 	if !now.Equal(time.Time{}) {
 		return now
 	}
-	return time.Now()
+	// Posting dates live at midnight in the configured journal timezone, so
+	// "now" must live in the same zone or day-boundary comparisons (today's
+	// window, running-balance loop) misbucket boundary-day postings (#378, #303).
+	return time.Now().In(config.TimeZone())
+}
+
+// BeginningOfDay normalizes a time to midnight in the configured journal
+// timezone (exported wrapper around toDate for use by other packages).
+func BeginningOfDay(date time.Time) time.Time {
+	return toDate(date)
 }
 
 func IsNowDefined() bool {

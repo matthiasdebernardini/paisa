@@ -5,11 +5,12 @@ import (
 	"fmt"
 	"gorm.io/gorm"
 	"io"
-	"net/http"
+	"strings"
 	"time"
 
 	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/ananthakumaran/paisa/internal/model/price"
+	"github.com/ananthakumaran/paisa/internal/utils"
 	"github.com/shopspring/decimal"
 	log "github.com/sirupsen/logrus"
 )
@@ -52,7 +53,7 @@ func (p *PriceProvider) ClearCache(db *gorm.DB) {
 func (p *PriceProvider) GetPrices(code string, commodityName string) ([]*price.Price, error) {
 	log.Info("Fetching Metal price history from Purified Bytes")
 	url := fmt.Sprintf("https://india.finbodhi.com/api/metal/%s/price.json", code)
-	resp, err := http.Get(url)
+	resp, err := utils.HTTPClient.Get(url)
 	if err != nil {
 		return nil, err
 	}
@@ -85,7 +86,15 @@ func (p *PriceProvider) GetPrices(code string, commodityName string) ([]*price.P
 			return nil, err
 		}
 
-		price := price.Price{Date: date, CommodityType: config.Metal, CommodityID: code, CommodityName: commodityName, Value: data.Close.Div(decimal.NewFromInt(10))}
+		// IBJA quotes gold per 10 grams but silver per kilogram, so silver needs
+		// /1000 to land on a per-gram price; dividing it by 10 like gold made
+		// gold and silver look nearly identical (#353).
+		divisor := decimal.NewFromInt(10)
+		if strings.HasPrefix(code, "silver") {
+			divisor = decimal.NewFromInt(1000)
+		}
+
+		price := price.Price{Date: date, CommodityType: config.Metal, CommodityID: code, CommodityName: commodityName, Value: data.Close.Div(divisor)}
 		prices = append(prices, &price)
 	}
 	return prices, nil

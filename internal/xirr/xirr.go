@@ -42,7 +42,7 @@ func newtonXIRR(transactions []Transaction, initialGuess float64) (float64, bool
 		}
 
 		xNew := x - fxs/dfxs
-		if math.IsNaN(xNew) {
+		if math.IsNaN(xNew) || math.IsInf(xNew, 0) {
 			return 0, false
 		}
 		epsilon := math.Abs(xNew - x)
@@ -54,18 +54,50 @@ func newtonXIRR(transactions []Transaction, initialGuess float64) (float64, bool
 	return 0, false
 }
 
+// npv is the net present value of the cashflows at rate r. XIRR is the r where
+// npv(r) == 0.
+func npv(transactions []Transaction, r float64) float64 {
+	sum := 0.0
+	for _, tx := range transactions {
+		sum += tx.Amount / math.Pow(1.0+r, tx.Years)
+	}
+	return sum
+}
+
+// bisectionXIRR finds the rate where npv crosses zero within [-0.9999, 100]
+// (i.e. -99.99% to +10000% annualized). Unlike a Newton guess-sweep it is
+// guaranteed to converge when a root is bracketed and is far cheaper, so
+// holdings with very high or negative returns no longer silently report 0%.
+func bisectionXIRR(transactions []Transaction) (float64, bool) {
+	low, high := -0.9999, 100.0
+	fLow := npv(transactions, low)
+	fHigh := npv(transactions, high)
+	if math.IsNaN(fLow) || math.IsNaN(fHigh) || math.IsInf(fLow, 0) || math.IsInf(fHigh, 0) || fLow*fHigh > 0 {
+		return 0, false // no sign change in the bracket -> no (single) root here
+	}
+
+	for i := 0; i < 200; i++ {
+		mid := (low + high) / 2
+		fMid := npv(transactions, mid)
+		if math.Abs(fMid) < 1.0e-7 || (high-low)/2 < 1.0e-9 {
+			return mid, true
+		}
+		if fLow*fMid < 0 {
+			high = mid
+		} else {
+			low, fLow = mid, fMid
+		}
+	}
+	return (low + high) / 2, true
+}
+
 func calculateXIRR(transactions []Transaction, initialGuess float64) float64 {
 	if x, ok := newtonXIRR(transactions, initialGuess); ok {
 		return x
 	}
 
-	guess := -0.99
-
-	for guess < 1.0 {
-		if x, ok := newtonXIRR(transactions, guess); ok {
-			return x
-		}
-		guess += 0.01
+	if x, ok := bisectionXIRR(transactions); ok {
+		return x
 	}
 
 	log.Warn("XIRR didn't converge")
@@ -80,6 +112,8 @@ func XIRR(cashflows []Cashflow) decimal.Decimal {
 	sort.Slice(cashflows, func(i, j int) bool { return cashflows[i].Date.Before(cashflows[j].Date) })
 	transactions := lo.Map(cashflows, func(cf Cashflow, _ int) Transaction {
 		return Transaction{
+			// 365 (not 365.25) to match Excel/Google Sheets XIRR, the de-facto
+			// reference users compare against.
 			Years:  daysBetween(cashflows[0].Date, cf.Date) / 365,
 			Amount: cf.Amount,
 		}

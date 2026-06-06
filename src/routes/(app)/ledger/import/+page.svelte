@@ -146,18 +146,29 @@
   async function handleFilesSelect(e: { detail: { acceptedFiles: File[] } }) {
     const { acceptedFiles } = e.detail;
 
-    const results = await parse(acceptedFiles[0]);
-    if (results.error) {
-      parseErrorMessage = results.error;
-    } else {
+    try {
+      const results = await parse(acceptedFiles[0]);
+      if (results.error) {
+        parseErrorMessage = results.error;
+        return;
+      }
+
       parseErrorMessage = null;
       data = results.data;
+      if (_.isEmpty(data)) {
+        // Blank / header-only file, or a PDF/XLSX that yielded no rows:
+        // _.maxBy([]) is undefined and would crash the import view (#117, #214).
+        parseErrorMessage = "No rows found in file";
+        return;
+      }
       rows = asRows(results);
 
-      columnCount = _.maxBy(data, (row) => row.length).length;
+      columnCount = _.maxBy(data, (row) => row.length)?.length ?? 0;
       _.each(data, (row) => {
         row.length = columnCount;
       });
+    } catch (e) {
+      parseErrorMessage = e instanceof Error ? e.message : String(e);
     }
   }
 

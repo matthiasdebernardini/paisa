@@ -1,12 +1,13 @@
 package scraper
 
 import (
+	"fmt"
+
 	"github.com/ananthakumaran/paisa/internal/model/price"
 	"github.com/ananthakumaran/paisa/internal/scraper/metal"
 	"github.com/ananthakumaran/paisa/internal/scraper/mutualfund"
 	"github.com/ananthakumaran/paisa/internal/scraper/nps"
 	"github.com/ananthakumaran/paisa/internal/scraper/stock"
-	log "github.com/sirupsen/logrus"
 )
 
 func GetAllProviders() []price.PriceProvider {
@@ -20,19 +21,18 @@ func GetAllProviders() []price.PriceProvider {
 
 }
 
-func GetProviderByCode(code string) price.PriceProvider {
+func GetProviderByCode(code string) (price.PriceProvider, error) {
 	switch code {
 	case "in-mfapi":
-		return &mutualfund.PriceProvider{}
+		return &mutualfund.PriceProvider{}, nil
 	case "com-purifiedbytes-nps":
-		return &nps.PriceProvider{}
+		return &nps.PriceProvider{}, nil
 	case "com-purifiedbytes-metal":
-		return &metal.PriceProvider{}
+		return &metal.PriceProvider{}, nil
 	case "com-yahoo":
-		return &stock.YahooPriceProvider{}
+		return &stock.YahooPriceProvider{}, nil
 	case "co-alphavantage":
-		return &stock.AlphaVantagePriceProvider{}
+		return &stock.AlphaVantagePriceProvider{}, nil
 	}
-	log.Fatal("Unknown price provider: ", code)
-	return nil
+	return nil, fmt.Errorf("unknown price provider: %s", code)
 }

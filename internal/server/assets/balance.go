@@ -105,7 +105,16 @@ func ComputeBreakdown(db *gorm.DB, ps []posting.Posting, leaf bool, group string
 		}, decimal.Zero)
 	}
 
-	xirr := service.XIRR(db, ps)
+	// XIRR is only meaningful for a concrete leaf holding. Computing it for
+	// every rollup parent (Assets, Assets:Equity, ...) re-filtered the full
+	// posting set and ran the solver over large mixed cashflows on every
+	// request, which is what hung the Assets->Balance page (#210). It is also
+	// meaningless for checking accounts (#179), whose "investment" is just
+	// deposits/withdrawals.
+	xirr := decimal.Zero
+	if leaf && !utils.IsCheckingAccount(group) {
+		xirr = service.XIRR(db, ps)
+	}
 	netInvestment := investmentAmount.Sub(withdrawalAmount)
 	gainAmount := marketAmount.Sub(netInvestment)
 	absoluteReturn := decimal.Zero

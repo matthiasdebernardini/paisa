@@ -75,9 +75,13 @@ function findMatch(query: string) {
 }
 
 function scrubAmount(str: string) {
+  // Keep e/E and +/- so scientific-notation amounts (e.g. "1.5e10", common for
+  // crypto) survive instead of being mangled to "1.510" (#206). NOTE: European
+  // decimal/thousands separators ("-1.234,56") are still not handled here -- that
+  // needs an explicit locale hint and is tracked as a follow-up.
   const amount = _.trim(str)
     .replace(/\((.+)\)/, "-$1")
-    .replace(/[^0-9.-]/g, "");
+    .replace(/[^0-9.eE+-]/g, "");
 
   if (!isNaN(amount as any) && !isNaN(parseFloat(amount))) {
     return amount;
@@ -103,7 +107,16 @@ export default {
   gt: (a: string | number, b: string | number) => parseAmount(a) > parseAmount(b),
   lte: (a: string | number, b: string | number) => parseAmount(a) <= parseAmount(b),
   lt: (a: string | number, b: string | number) => parseAmount(a) < parseAmount(b),
-  negate: (value: string) => parseAmount(value) * -1,
+  negate: (value: string) => {
+    // Flip the sign on the scrubbed string rather than doing float math, so the
+    // amount's precision/formatting (e.g. trailing zeros in "1.50") is preserved
+    // in the generated journal (#284).
+    const amount = scrubAmount(value);
+    if (amount === undefined) {
+      return value;
+    }
+    return amount.startsWith("-") ? amount.slice(1) : "-" + amount;
+  },
   round(str: string, options: any) {
     return _.round(parseAmount(str), options.hash.precision || 0);
   },

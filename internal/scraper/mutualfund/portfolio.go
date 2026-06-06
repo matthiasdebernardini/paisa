@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/shopspring/decimal"
@@ -12,10 +13,21 @@ import (
 
 	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/ananthakumaran/paisa/internal/model/portfolio"
+	"github.com/ananthakumaran/paisa/internal/utils"
 )
+
+var schemeCodePattern = regexp.MustCompile(`^[0-9]+$`)
 
 func GetPortfolio(schemeCode string, commodityName string) ([]*portfolio.Portfolio, error) {
 	log.Info("Fetching Mutual Fund portfolio from Purified Bytes")
+
+	// schemeCode is interpolated into the remote SQL below and is editable via
+	// the config API. Mutual-fund scheme codes are numeric, so reject anything
+	// else rather than allowing query injection.
+	if !schemeCodePattern.MatchString(schemeCode) {
+		return nil, fmt.Errorf("invalid mutual fund scheme code: %q", schemeCode)
+	}
+
 	url := "https://mutualfund.finbodhi.com?default_format=JSON"
 	q := `
 SELECT coalesce(nullIf(i.issuer, ''), nullIf(i.name, ''), p.name) as name,
@@ -34,9 +46,12 @@ WHERE s.code = %s
 	query := fmt.Sprintf(q, schemeCode)
 
 	req, err := http.NewRequest("POST", url, strings.NewReader(query))
+	if err != nil {
+		return nil, err
+	}
 	req.Header.Add("Content-Type", "text/plain")
 	req.Header.Add("Authorization", "Basic cGxheTo=")
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := utils.HTTPClient.Do(req)
 
 	if err != nil {
 		return nil, err

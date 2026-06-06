@@ -40,19 +40,28 @@ func GetFiles(db *gorm.DB) gin.H {
 	paths, _ := doublestar.FilepathGlob(dir + "/**/*" + filepath.Ext(path))
 
 	for _, path = range paths {
-		files = append(files, readLedgerFileWithVersions(dir, path))
+		file, err := readLedgerFileWithVersions(dir, path)
+		if err != nil {
+			log.Warn(err)
+			continue
+		}
+		files = append(files, file)
 	}
 
 	return gin.H{"files": files, "accounts": accounts, "payees": payees, "commodities": commodities}
 }
 
-func GetFile(file LedgerFile) gin.H {
+func GetFile(file LedgerFile) (gin.H, error) {
 	path := config.GetJournalPath()
 	dir := filepath.Dir(path)
-	return gin.H{"file": readLedgerFile(dir, filepath.Join(dir, file.Name))}
+	ledgerFile, err := readLedgerFile(dir, filepath.Join(dir, file.Name))
+	if err != nil {
+		return nil, err
+	}
+	return gin.H{"file": ledgerFile}, nil
 }
 
-func DeleteBackups(file LedgerFile) gin.H {
+func DeleteBackups(file LedgerFile) (gin.H, error) {
 	path := config.GetJournalPath()
 	dir := filepath.Dir(path)
 
@@ -61,12 +70,16 @@ func DeleteBackups(file LedgerFile) gin.H {
 		for _, version := range versions {
 			err := os.Remove(version)
 			if err != nil {
-				log.Fatal(err)
+				return nil, err
 			}
 		}
 	}
 
-	return gin.H{"file": readLedgerFileWithVersions(dir, filepath.Join(dir, file.Name))}
+	ledgerFile, err := readLedgerFileWithVersions(dir, filepath.Join(dir, file.Name))
+	if err != nil {
+		return nil, err
+	}
+	return gin.H{"file": ledgerFile}, nil
 }
 
 func SaveFile(db *gorm.DB, file LedgerFile) gin.H {
@@ -126,7 +139,12 @@ func SaveFile(db *gorm.DB, file LedgerFile) gin.H {
 
 	Sync(db, SyncRequest{Journal: true})
 
-	return gin.H{"errors": errors, "saved": true, "file": readLedgerFileWithVersions(dir, filePath)}
+	ledgerFile, err := readLedgerFileWithVersions(dir, filePath)
+	if err != nil {
+		log.Warn(err)
+		return gin.H{"errors": errors, "saved": true}
+	}
+	return gin.H{"errors": errors, "saved": true, "file": ledgerFile}
 }
 
 func ValidateFile(file LedgerFile) gin.H {
@@ -136,64 +154,73 @@ func ValidateFile(file LedgerFile) gin.H {
 
 func validateFile(file LedgerFile) ([]ledger.LedgerFileError, string, error) {
 	path := config.GetJournalPath()
+	dir := filepath.Dir(path)
 
-	tmpfile, err := os.CreateTemp(filepath.Dir(path), "paisa-tmp-")
+	// Create the temp file in the same directory as the file being edited (not
+	// always the journal root) so hledger resolves relative `include` directives
+	// the same way it would for the real file (#329). BuildSubPath also guards
+	// against path traversal in file.Name.
+	filePath, err := utils.BuildSubPath(dir, file.Name)
 	if err != nil {
-		log.Fatal(err)
+		return nil, "", err
+	}
+
+	tmpfile, err := os.CreateTemp(filepath.Dir(filePath), "paisa-tmp-")
+	if err != nil {
+		return nil, "", err
 	}
 
 	defer os.Remove(tmpfile.Name())
 
 	if _, err := tmpfile.Write([]byte(file.Content)); err != nil {
-		log.Fatal(err)
+		return nil, "", err
 	}
 
 	if err := tmpfile.Close(); err != nil {
-		log.Fatal(err)
+		return nil, "", err
 	}
 
 	return ledger.Cli().ValidateFile(tmpfile.Name())
 }
 
-func readLedgerFile(dir string, path string) *LedgerFile {
+func readLedgerFile(dir string, path string) (*LedgerFile, error) {
 	content, err := os.ReadFile(path)
 	if err != nil {
-		log.Fatal(err)
+		return nil, err
 	}
 
 	name, err := filepath.Rel(dir, path)
+	if err != nil {
+		return nil, err
+	}
 
 	return &LedgerFile{
 		Name:    name,
 		Content: string(content),
-	}
+	}, nil
 }
 
-func readLedgerFileWithVersions(dir string, path string) *LedgerFile {
+func readLedgerFileWithVersions(dir string, path string) (*LedgerFile, error) {
 	content, err := os.ReadFile(path)
 	if err != nil {
-		log.Fatal(err)
+		return nil, err
 	}
 
 	versions, _ := filepath.Glob(filepath.Join(filepath.Dir(path), filepath.Base(path)+".backup.*"))
 	versionPaths := lo.Map(versions, func(path string, _ int) string {
-		name, err := filepath.Rel(dir, path)
-		if err != nil {
-			log.Fatal(err)
-		}
-
+		name, _ := filepath.Rel(dir, path)
 		return name
 	})
 	sort.Sort(sort.Reverse(sort.StringSlice(versionPaths)))
 
 	name, err := filepath.Rel(dir, path)
 	if err != nil {
-		log.Fatal(err)
+		return nil, err
 	}
 
 	return &LedgerFile{
 		Name:     name,
 		Content:  string(content),
 		Versions: versionPaths,
-	}
+	}, nil
 }

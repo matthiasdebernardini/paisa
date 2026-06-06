@@ -12,18 +12,6 @@ import (
 	"gorm.io/gorm"
 )
 
-type interestCache struct {
-	sync.Once
-	postings map[int64][]posting.Posting
-}
-
-var icache interestCache
-
-func loadInterestCache(db *gorm.DB) {
-	postings := query.Init(db).Like("Income:Interest:%").All()
-	icache.postings = lo.GroupBy(postings, func(p posting.Posting) int64 { return p.Date.Unix() })
-}
-
 type interestRepaymentCache struct {
 	sync.Once
 	postings map[int64][]posting.Posting
@@ -37,7 +25,6 @@ func loadInterestRepaymentCache(db *gorm.DB) {
 }
 
 func ClearInterestCache() {
-	icache = interestCache{}
 	irepaymentCache = interestRepaymentCache{}
 }
 
@@ -141,17 +128,23 @@ func IsInterestRepayment(db *gorm.DB, p posting.Posting) bool {
 }
 
 func IsInterest(db *gorm.DB, p posting.Posting) bool {
-	icache.Do(func() { loadInterestCache(db) })
-
 	if !utils.IsCurrency(p.Commodity) {
 		return false
 	}
 
-	for _, ip := range icache.postings[p.Date.Unix()] {
+	// An asset/currency posting is interest income when it shares a transaction
+	// with an Income:Interest leg. Matching by transaction membership (mirroring
+	// IsSellWithCapitalGains) rather than exact same-day/same-payee/equal-amount
+	// posting pairs correctly handles a single interest credit split across
+	// multiple asset postings (#312, #175) and avoids misclassifying unrelated
+	// equal-and-opposite same-day postings.
+	t, found := transaction.GetById(db, p.TransactionID)
+	if !found {
+		return false
+	}
 
-		if ip.Date.Equal(p.Date) &&
-			ip.Amount.Neg().Equal(p.Amount) &&
-			ip.Payee == p.Payee {
+	for _, tp := range t.Postings {
+		if utils.IsParent(tp.Account, "Income:Interest") {
 			return true
 		}
 	}

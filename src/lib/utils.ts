@@ -808,18 +808,35 @@ export async function ajax(
     error(401, "Unauthorized");
   }
 
-  return JSON.parse(body, (key, value) => {
-    if (
-      _.isString(value) &&
-      /Date|date|time|now/.test(key) &&
-      /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$/.test(
-        value
-      )
-    ) {
-      return dayjs(value);
-    }
-    return value;
-  });
+  try {
+    return JSON.parse(body, (key, value) => {
+      if (
+        _.isString(value) &&
+        /Date|date|time|now/.test(key) &&
+        /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$/.test(
+          value
+        )
+      ) {
+        // hledger has date precision only; the backend serialises each date as
+        // midnight in the journal timezone (with offset). Parsing the full
+        // instant via dayjs(value) would re-interpret it in the browser's zone
+        // and roll the calendar day back/forward for users in a different zone
+        // (#378). Parse only the calendar-day portion, which dayjs reads as
+        // local midnight, so the displayed day always matches the journal.
+        return dayjs(value.slice(0, 10));
+      }
+      return value;
+    });
+  } catch (e) {
+    // The body wasn't JSON: an HTML 5xx page from a fronting reverse proxy, an
+    // empty body, or a dropped connection. Surface a readable error instead of
+    // the raw "Unexpected token < ... is not valid JSON" (#382, #117, #214).
+    throw new Error(
+      !response.ok
+        ? body || `Request to ${route} failed with status ${response.status}`
+        : `Request to ${route} returned an invalid (non-JSON) response`
+    );
+  }
 }
 
 export async function login(username: string, password: string) {

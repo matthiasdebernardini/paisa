@@ -50,7 +50,7 @@ func UpsertAllByTypeNameAndID(db *gorm.DB, commodityType config.CommodityType, c
 	})
 
 	if err != nil {
-		log.Fatal(err)
+		log.Error(err)
 	}
 }
 
@@ -71,6 +71,6 @@ func UpsertAllByType(db *gorm.DB, commodityType config.CommodityType, prices []P
 	})
 
 	if err != nil {
-		log.Fatal(err)
+		log.Error(err)
 	}
 }

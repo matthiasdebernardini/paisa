@@ -243,7 +243,12 @@ func Build(db *gorm.DB, enableCompression bool) *gin.Engine {
 			return
 		}
 
-		c.JSON(200, GetFile(ledgerFile))
+		result, err := GetFile(ledgerFile)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(200, result)
 	})
 
 	router.POST("/api/editor/file/delete_backups", func(c *gin.Context) {
@@ -253,7 +258,12 @@ func Build(db *gorm.DB, enableCompression bool) *gin.Engine {
 			return
 		}
 
-		c.JSON(200, DeleteBackups(ledgerFile))
+		result, err := DeleteBackups(ledgerFile)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(200, result)
 	})
 
 	router.POST("/api/editor/validate", func(c *gin.Context) {
@@ -292,7 +302,12 @@ func Build(db *gorm.DB, enableCompression bool) *gin.Engine {
 			return
 		}
 
-		c.JSON(200, GetSheet(sheetFile))
+		result, err := GetSheet(sheetFile)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(200, result)
 	})
 
 	router.POST("/api/sheets/file/delete_backups", func(c *gin.Context) {
@@ -302,7 +317,12 @@ func Build(db *gorm.DB, enableCompression bool) *gin.Engine {
 			return
 		}
 
-		c.JSON(200, DeleteSheetBackups(sheetFile))
+		result, err := DeleteSheetBackups(sheetFile)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(200, result)
 	})
 
 	router.POST("/api/sheets/save", func(c *gin.Context) {
