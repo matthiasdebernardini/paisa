@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
@@ -21,6 +22,11 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
+
+// HTTPClient is the shared HTTP client for outbound scraper requests. It sets a
+// timeout so a single hung upstream can't stall the synchronous per-commodity
+// price sync indefinitely.
+var HTTPClient = &http.Client{Timeout: 30 * time.Second}
 
 func BTreeDescendFirstLessOrEqual[I btree.Item](tree *btree.BTree, item I) I {
 	var hit I
