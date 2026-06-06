@@ -1,10 +1,24 @@
-$grey-lightest: hsl(0, 0%, 93%) !default;
+// agfinance — Swiss light theme: warm paper / ink ramp.
+// These initial colour variables are set before app.scss (and therefore Bulma)
+// so they win over Bulma's !default values.
+$black: #14130f; // ink — strongest text
+$black-bis: #1d1b16;
+$black-ter: #2b2924;
+$grey-darker: #353129; // strong text
+$grey-dark: #57534a; // secondary text / labels
+$grey: #837d71; // muted text
+$grey-light: #b3ada1; // faint icons / strokes
+$grey-lighter: #ddd9d0; // hairline rules (-> $border)
+$grey-lightest: #e9e6df; // faint fills / low-alpha rules
+$white-ter: #efece6; // subtle surface fill
+$white-bis: #f4f3f0; // paper — page background
+$white: #ffffff; // panel
 
-$diff-add-bg-light: rgba(70, 149, 74, 0.15);
-$diff-add-bg-dark: rgba(70, 149, 74, 0.4);
-$diff-del-bg-light: rgba(229, 83, 75, 0.1);
-$diff-del-bg-dark: rgba(229, 83, 75, 0.4);
+$diff-add-bg-light: rgba(31, 111, 74, 0.12);
+$diff-add-bg-dark: rgba(31, 111, 74, 0.32);
+$diff-del-bg-light: rgba(226, 35, 26, 0.1);
+$diff-del-bg-dark: rgba(226, 35, 26, 0.3);
 
-$card-header-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.1);
+$card-header-shadow: none;
 
 @import "./app.scss";

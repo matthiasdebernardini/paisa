@@ -66,6 +66,12 @@ export function renderCalendar(
 
   alpha.domain(d3.extent(_.values(expensesByMonthTotal)));
 
+  // Swiss heatmap: red cell intensity scaled by monthly spend
+  const bgAlpha = d3
+    .scaleLinear()
+    .range([0.06, 0.5])
+    .domain(d3.extent(_.values(expensesByMonthTotal)));
+
   const root = d3.select(id);
   const dayDivs = root.select("div.months").selectAll("div.month").data(months);
 
@@ -96,6 +102,10 @@ export function renderCalendar(
     .join("div")
     .attr("class", "month p-1")
     .style("position", "relative")
+    .style("background-color", (d) => {
+      const total = expensesByMonthTotal[d];
+      return total > 0 ? chroma(COLORS.lossText).alpha(bgAlpha(total)).css() : null;
+    })
     .attr("data-tippy-content", tooltipContent);
 
   const infoDiv = monthDiv

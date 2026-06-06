@@ -18,6 +18,11 @@ $fa-font-path: "../node_modules/@fortawesome/fontawesome-free/webfonts";
 @import "@fontsource-variable/roboto-flex";
 @import "@fontsource-variable/roboto-mono";
 
+// agfinance — IBM Plex Mono for tabular figures (Swiss)
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
+@import "@fontsource/ibm-plex-mono/600.css";
+
 @import "tippy.js/dist/tippy.css";
 @import "tippy.js/themes/light.css";
 @import "./theme-switcher.scss";

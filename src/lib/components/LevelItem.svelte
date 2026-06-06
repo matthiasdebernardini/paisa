@@ -33,16 +33,20 @@
     }
   }
 
+  // Swiss caps label — uppercase with tracking does the structural work
   .heading {
     font-weight: 400 !important;
-    font-size: 1rem !important;
-    text-transform: capitalize !important;
-    letter-spacing: normal !important;
-    margin-bottom: 0 !important;
+    font-size: 0.8rem !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.08em !important;
+    margin-bottom: 0.15rem !important;
   }
 
+  // Swiss KPI figure — tabular IBM Plex Mono
   .title {
-    font-weight: 800 !important;
+    font-family: "IBM Plex Mono", "Roboto Mono Variable", monospace !important;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600 !important;
     font-size: 1.75rem !important;
     line-height: 2rem !important;
     padding-left: 0 !important;

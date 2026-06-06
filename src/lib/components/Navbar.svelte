@@ -196,9 +196,9 @@
       {#if $obscure}
         <span class="icon is-small is-size-5">
           <i class="fas fa-user-secret" />
-        </span><span class="ml-2 is-primary-color">Paisa</span>
+        </span><span class="ml-2 is-primary-color">agfinance</span>
       {:else}
-        <Logo size={22} /><span class="ml-1 is-primary-color">Paisa</span>
+        <Logo size={22} /><span class="ml-1 is-primary-color">agfinance</span>
       {/if}
     </a>
     <a
@@ -293,7 +293,7 @@
             <p class="control">
               <span
                 class="mt-1 tag is-rounded is-danger is-light invertable"
-                data-tippy-content="<p>Paisa is in readonly mode</p>">readonly</span
+                data-tippy-content="<p>agfinance is in readonly mode</p>">readonly</span
               >
             </p>
           {/if}
