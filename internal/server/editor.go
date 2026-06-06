@@ -154,8 +154,18 @@ func ValidateFile(file LedgerFile) gin.H {
 
 func validateFile(file LedgerFile) ([]ledger.LedgerFileError, string, error) {
 	path := config.GetJournalPath()
+	dir := filepath.Dir(path)
 
-	tmpfile, err := os.CreateTemp(filepath.Dir(path), "paisa-tmp-")
+	// Create the temp file in the same directory as the file being edited (not
+	// always the journal root) so hledger resolves relative `include` directives
+	// the same way it would for the real file (#329). BuildSubPath also guards
+	// against path traversal in file.Name.
+	filePath, err := utils.BuildSubPath(dir, file.Name)
+	if err != nil {
+		return nil, "", err
+	}
+
+	tmpfile, err := os.CreateTemp(filepath.Dir(filePath), "paisa-tmp-")
 	if err != nil {
 		return nil, "", err
 	}
