@@ -10,11 +10,14 @@
   import * as toast from "bulma-toast";
   import DiffViewModal from "$lib/components/DiffViewModal.svelte";
   import SearchQuery from "$lib/components/SearchQuery.svelte";
+  import ClaudeLogo from "$lib/components/ClaudeLogo.svelte";
   import { editorState } from "$lib/search_query_editor";
   import { get } from "svelte/store";
   import { download } from "$lib/export";
+  import { buildClaudeUrl } from "$lib/claude_query_help";
 
   let buldEditOpen = false;
+  let claudeQuestion = "";
   let transactions: T[] = null;
   let filtered: T[] = [];
   let files: LedgerFile[] = [];
@@ -67,6 +70,10 @@
     download(balancedPostings);
   }
 
+  function askClaude() {
+    window.open(buildClaudeUrl(claudeQuestion, accounts), "_blank", "noopener");
+  }
+
   function showPreview(detail: any) {
     ({ newFiles, updatedTransactionsCount } = bulkEdit.applyChanges(
       files,
@@ -117,6 +124,35 @@
 {#if transactions}
   <section class="section tab-journal">
     <div class="container is-fluid">
+      <div class="columns">
+        <div class="column is-12">
+          <div class="field has-addons claude-ask">
+            <div class="control has-icons-left is-expanded">
+              <input
+                class="input"
+                type="text"
+                placeholder="Ask Claude what query to use — e.g. all my travel expenses last month"
+                bind:value={claudeQuestion}
+                on:keydown={(e) => e.key === "Enter" && askClaude()}
+              />
+              <span class="icon is-left">
+                <ClaudeLogo />
+              </span>
+            </div>
+            <div class="control">
+              <button
+                class="button is-link is-light invertable"
+                title="Open claude.ai with the Paisa query language and your accounts, ready to help"
+                on:click={askClaude}
+              >
+                <span class="icon is-small"><ClaudeLogo /></span>
+                <span>Ask Claude</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div class="columns">
         <div class="column is-12">
           <nav class="level">
@@ -195,3 +231,15 @@
     </div>
   </section>
 {/if}
+
+<style>
+  .claude-ask {
+    max-width: 640px;
+  }
+
+  .claude-ask .icon.is-left {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+</style>
